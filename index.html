@@ -183,14 +183,32 @@
             <button class="tab-button" onclick="selectVersion('revised', this)">
                 Revised Version
             </button>
+
+            <button class="tab-button" onclick="selectVersion('followup', this)">
+                Client Follow-up
+            </button>
         </div>
 
-        <label for="inputText">Paste Your Shareable Link / Text</label>
+        <div id="standardFields">
+            <label for="inputText">Paste Your Shareable Link / Text</label>
 
-        <textarea
-            id="inputText"
-            placeholder="Paste your link or text here..."
-        ></textarea>
+            <textarea
+                id="inputText"
+                placeholder="Paste your link or text here..."
+            ></textarea>
+        </div>
+
+        <div id="followupFields" style="display: none;">
+            <label for="creativeDate">Date creatives were sent</label>
+            <input type="date" id="creativeDate" style="width:100%;padding:12px;border:1px solid #ccc;border-radius:7px;font:15px Arial;margin-bottom:16px;">
+
+            <label for="sentToClient">Sent to client?</label>
+            <select id="sentToClient" style="width:100%;padding:12px;border:1px solid #ccc;border-radius:7px;font:15px Arial;">
+                <option value="no">No</option>
+                <option value="yes">Yes</option>
+            </select>
+            <p style="color:#666;font-size:13px;margin:8px 0 0;">Working days are Monday to Friday; weekends are excluded.</p>
+        </div>
 
         <div class="buttons">
             <button class="generate" onclick="generateText()">
@@ -274,7 +292,8 @@ I have attached the downloadable files to this message. Please don't hesitate to
     let selectedVersion = "first";
 
 
-    // Select First / Revised Version
+    // Select First / Revised / Client Follow-up
+
     function selectVersion(version, button) {
 
         selectedVersion = version;
@@ -285,6 +304,10 @@ I have attached the downloadable files to this message. Please don't hesitate to
 
         button.classList.add("active");
 
+        const isFollowup = version === "followup";
+        document.getElementById("standardFields").style.display = isFollowup ? "none" : "block";
+        document.getElementById("followupFields").style.display = isFollowup ? "block" : "none";
+
         generateText();
     }
 
@@ -294,6 +317,11 @@ I have attached the downloadable files to this message. Please don't hesitate to
 
         const pastedText = document.getElementById("inputText").value.trim();
         const output = document.getElementById("outputText");
+
+        if (selectedVersion === "followup") {
+            output.value = generateFollowupText();
+            return;
+        }
 
         if (selectedVersion === "first") {
 
@@ -315,6 +343,90 @@ Let us know of additional feedback/revisions or approval. Thanks!`;
 
         }
     }
+
+
+
+    // Count weekdays elapsed after the creative-sent date (excluding the sent date).
+    function workingDaysBetween(startDate, endDate) {
+        let count = 0;
+        const date = new Date(startDate + "T12:00:00");
+        const end = new Date(endDate + "T12:00:00");
+
+        while (date < end) {
+            date.setDate(date.getDate() + 1);
+            const day = date.getDay();
+            if (day !== 0 && day !== 6 && date <= end) count++;
+        }
+        return count;
+    }
+
+
+    // Build the client follow-up message based on date and client status.
+    function generateFollowupText() {
+        const dateValue = document.getElementById("creativeDate").value;
+        const sentToClient = document.getElementById("sentToClient").value;
+
+        if (!dateValue) {
+            return "Please select the date the creatives were sent.";
+        }
+
+        const sentDate = new Date(dateValue + "T12:00:00");
+        const today = new Date();
+        today.setHours(12, 0, 0, 0);
+
+        if (sentDate > today) {
+            return "The creative-sent date cannot be in the future.";
+        }
+
+        const dateText = sentDate.toLocaleDateString("en-GB", {
+            day: "numeric", month: "long", year: "numeric"
+        });
+        const days = workingDaysBetween(dateValue, [
+            today.getFullYear(),
+            String(today.getMonth() + 1).padStart(2, "0"),
+            String(today.getDate()).padStart(2, "0")
+        ].join("-"));
+
+        if (sentToClient === "no") {
+            if (days >= 10) {
+                return `Hi!
+
+Since I haven't heard back from you about any revisions or approval based on the creatives I sent over ${dateText}, I'm sending the downloadable creative files and marking this line item as complete.
+
+Please let me know if you have any further questions or concerns!`;
+            }
+            if (days >= 5) {
+                return `Hi!
+
+I'm following up to see if you've sent the creatives I provided ${dateText} to the client and if any additional revisions are needed.`;
+            }
+            return `Hi!
+
+I'm following up to see if you've sent the creatives to the client and if any additional revisions are needed.`;
+        }
+
+        if (days >= 10) {
+            return `Hi!
+
+Since I haven't heard back from you about any revisions or approval based on the creatives I sent over ${dateText}, I'm sending the downloadable creative files and marking this line item as complete.
+
+Please let me know if you have any further questions or concerns!`;
+        }
+        if (days >= 5) {
+            return `Hi!
+I’m following up to see if any additional revisions are needed on the creatives provided ${dateText}.`;
+        }
+        return `Hi!
+I’m following up to see if there are any updates and if any additional revisions are needed.`;
+    }
+
+
+    document.getElementById("creativeDate").addEventListener("change", () => {
+        if (selectedVersion === "followup") generateText();
+    });
+    document.getElementById("sentToClient").addEventListener("change", () => {
+        if (selectedVersion === "followup") generateText();
+    });
 
 
     // Copy Generated Text
@@ -365,6 +477,8 @@ Let us know of additional feedback/revisions or approval. Thanks!`;
     function clearAll() {
 
         document.getElementById("inputText").value = "";
+        document.getElementById("creativeDate").value = "";
+        document.getElementById("sentToClient").value = "no";
         document.getElementById("outputText").value = "";
 
         document.getElementById("status").style.display = "none";
