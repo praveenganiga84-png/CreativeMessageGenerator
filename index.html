@@ -143,6 +143,27 @@
             width: 100%;
         }
 
+        .followup-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+        }
+
+        .field { margin-bottom: 16px; }
+        input, select {
+            width: 100%;
+            padding: 11px;
+            border: 1px solid #ccc;
+            border-radius: 7px;
+            font-size: 15px;
+            background: white;
+        }
+        .hint { color: #64748b; font-size: 13px; margin-top: 6px; }
+        .followup-output { min-height: 190px !important; }
+        .history-table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th, td { padding: 10px; border-bottom: 1px solid #e5e7eb; text-align: left; white-space: nowrap; }
+        th { background: #f8fafc; }
         .status {
             display: none;
             margin-top: 10px;
@@ -151,6 +172,7 @@
         }
 
         @media (max-width: 650px) {
+            .followup-grid { grid-template-columns: 1fr; }
             .quick-copy {
                 grid-template-columns: 1fr;
             }
@@ -184,31 +206,19 @@
                 Revised Version
             </button>
 
-            <button class="tab-button" onclick="selectVersion('followup', this)">
-                Client Follow-up
+            <button class="tab-button" onclick="showFollowupGenerator(this)">
+                Follow-up Generator
             </button>
+
         </div>
 
-        <div id="standardFields">
-            <label for="inputText">Paste Your Shareable Link / Text</label>
+        <div id="generatorPanel">
+        <label for="inputText">Paste Your Shareable Link / Text</label>
 
-            <textarea
-                id="inputText"
-                placeholder="Paste your link or text here..."
-            ></textarea>
-        </div>
-
-        <div id="followupFields" style="display: none;">
-            <label for="creativeDate">Date creatives were sent</label>
-            <input type="date" id="creativeDate" style="width:100%;padding:12px;border:1px solid #ccc;border-radius:7px;font:15px Arial;margin-bottom:16px;">
-
-            <label for="sentToClient">Sent to client?</label>
-            <select id="sentToClient" style="width:100%;padding:12px;border:1px solid #ccc;border-radius:7px;font:15px Arial;">
-                <option value="no">No</option>
-                <option value="yes">Yes</option>
-            </select>
-            <p style="color:#666;font-size:13px;margin:8px 0 0;">Working days are Monday to Friday; weekends are excluded.</p>
-        </div>
+        <textarea
+            id="inputText"
+            placeholder="Paste your link or text here..."
+        ></textarea>
 
         <div class="buttons">
             <button class="generate" onclick="generateText()">
@@ -233,9 +243,51 @@
                 ✓ Text copied successfully!
             </div>
         </div>
+        </div>
 
     </div>
 
+
+    <!-- Follow-up Generator -->
+    <div class="card" id="followupPanel" style="display:none;">
+        <h2>Client Follow-up Generator</h2>
+        <div class="followup-grid">
+            <div class="field">
+                <label for="creativeDate">Creative Date</label>
+                <input type="date" id="creativeDate">
+            </div>
+            <div class="field">
+                <label for="lastFollowupDate">Last Followed Up Date</label>
+                <input type="date" id="lastFollowupDate">
+            </div>
+            <div class="field">
+                <label for="followupStage">Last Follow-up Type</label>
+                <select id="followupStage">
+                    <option value="fresh">Fresh follow up</option>
+                    <option value="3days">3 days follow up</option>
+                    <option value="1week">1 week follow up</option>
+                    <option value="2weeks">2 week follow up</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="sentToClient">Sent to Client?</label>
+                <select id="sentToClient">
+                    <option value="no">No</option>
+                    <option value="yes">Yes</option>
+                </select>
+            </div>
+        </div>
+        <div class="buttons">
+            <button class="generate" onclick="generateFollowup()">Generate Follow-up</button>
+            <button class="copy" onclick="copyFollowup()">Copy Follow-up</button>
+            <button class="clear" onclick="clearFollowup()">Clear</button>
+        </div>
+        <p id="followupStatus" class="hint" aria-live="polite"></p>
+        <div class="output">
+            <label for="followupOutput">Generated Follow-up Message</label>
+            <textarea id="followupOutput" class="followup-output" readonly></textarea>
+        </div>
+    </div>
 
     <!-- Quick Copy Messages -->
     <div class="card">
@@ -292,8 +344,8 @@ I have attached the downloadable files to this message. Please don't hesitate to
     let selectedVersion = "first";
 
 
-    // Select First / Revised / Client Follow-up
 
+    // Select First / Revised Version
     function selectVersion(version, button) {
 
         selectedVersion = version;
@@ -304,24 +356,23 @@ I have attached the downloadable files to this message. Please don't hesitate to
 
         button.classList.add("active");
 
-        const isFollowup = version === "followup";
-        document.getElementById("standardFields").style.display = isFollowup ? "none" : "block";
-        document.getElementById("followupFields").style.display = isFollowup ? "block" : "none";
-
+        document.getElementById("generatorPanel").style.display = "block";
+        document.getElementById("followupPanel").style.display = "none";
         generateText();
     }
 
+    function showFollowupGenerator(button) {
+        document.querySelectorAll(".tab-button").forEach(btn => btn.classList.remove("active"));
+        button.classList.add("active");
+        document.getElementById("generatorPanel").style.display = "none";
+        document.getElementById("followupPanel").style.display = "block";
+    }
 
-    // Generate Main Text
+
     function generateText() {
 
         const pastedText = document.getElementById("inputText").value.trim();
         const output = document.getElementById("outputText");
-
-        if (selectedVersion === "followup") {
-            output.value = generateFollowupText();
-            return;
-        }
 
         if (selectedVersion === "first") {
 
@@ -343,90 +394,6 @@ Let us know of additional feedback/revisions or approval. Thanks!`;
 
         }
     }
-
-
-
-    // Count weekdays elapsed after the creative-sent date (excluding the sent date).
-    function workingDaysBetween(startDate, endDate) {
-        let count = 0;
-        const date = new Date(startDate + "T12:00:00");
-        const end = new Date(endDate + "T12:00:00");
-
-        while (date < end) {
-            date.setDate(date.getDate() + 1);
-            const day = date.getDay();
-            if (day !== 0 && day !== 6 && date <= end) count++;
-        }
-        return count;
-    }
-
-
-    // Build the client follow-up message based on date and client status.
-    function generateFollowupText() {
-        const dateValue = document.getElementById("creativeDate").value;
-        const sentToClient = document.getElementById("sentToClient").value;
-
-        if (!dateValue) {
-            return "Please select the date the creatives were sent.";
-        }
-
-        const sentDate = new Date(dateValue + "T12:00:00");
-        const today = new Date();
-        today.setHours(12, 0, 0, 0);
-
-        if (sentDate > today) {
-            return "The creative-sent date cannot be in the future.";
-        }
-
-        const dateText = sentDate.toLocaleDateString("en-GB", {
-            day: "numeric", month: "long", year: "numeric"
-        });
-        const days = workingDaysBetween(dateValue, [
-            today.getFullYear(),
-            String(today.getMonth() + 1).padStart(2, "0"),
-            String(today.getDate()).padStart(2, "0")
-        ].join("-"));
-
-        if (sentToClient === "no") {
-            if (days >= 10) {
-                return `Hi!
-
-Since I haven't heard back from you about any revisions or approval based on the creatives I sent over ${dateText}, I'm sending the downloadable creative files and marking this line item as complete.
-
-Please let me know if you have any further questions or concerns!`;
-            }
-            if (days >= 5) {
-                return `Hi!
-
-I'm following up to see if you've sent the creatives I provided ${dateText} to the client and if any additional revisions are needed.`;
-            }
-            return `Hi!
-
-I'm following up to see if you've sent the creatives to the client and if any additional revisions are needed.`;
-        }
-
-        if (days >= 10) {
-            return `Hi!
-
-Since I haven't heard back from you about any revisions or approval based on the creatives I sent over ${dateText}, I'm sending the downloadable creative files and marking this line item as complete.
-
-Please let me know if you have any further questions or concerns!`;
-        }
-        if (days >= 5) {
-            return `Hi!
-I’m following up to see if any additional revisions are needed on the creatives provided ${dateText}.`;
-        }
-        return `Hi!
-I’m following up to see if there are any updates and if any additional revisions are needed.`;
-    }
-
-
-    document.getElementById("creativeDate").addEventListener("change", () => {
-        if (selectedVersion === "followup") generateText();
-    });
-    document.getElementById("sentToClient").addEventListener("change", () => {
-        if (selectedVersion === "followup") generateText();
-    });
 
 
     // Copy Generated Text
@@ -473,12 +440,115 @@ I’m following up to see if there are any updates and if any additional revisio
     }
 
 
-    // Clear Everything
+
+
+
+    // Follow-up date helpers
+    function parseDate(value) {
+        if (!value) return null;
+        const parts = value.split("-").map(Number);
+        return new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0);
+    }
+
+    function dayDiff(from, to) {
+        return Math.floor((to - from) / 86400000);
+    }
+
+    function addWorkingDays(date, days) {
+        const result = new Date(date);
+        let added = 0;
+        while (added < days) {
+            result.setDate(result.getDate() + 1);
+            if (result.getDay() !== 0 && result.getDay() !== 6) added++;
+        }
+        return result;
+    }
+
+    function formatDate(date) {
+        return date.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+    }
+
+    function generateFollowup() {
+        const creativeValue = document.getElementById("creativeDate").value;
+        const lastValue = document.getElementById("lastFollowupDate").value;
+        const stage = document.getElementById("followupStage").value;
+        const sent = document.getElementById("sentToClient").value;
+        const output = document.getElementById("followupOutput");
+        const status = document.getElementById("followupStatus");
+        const today = new Date();
+        today.setHours(12, 0, 0, 0);
+        const creativeDate = parseDate(creativeValue);
+        const lastDate = parseDate(lastValue);
+
+        if (!creativeDate) {
+            status.textContent = "Please select the creative date.";
+            output.value = "";
+            return;
+        }
+
+        let message = "";
+        let waitMessage = "";
+        const creativeLabel = formatDate(creativeDate);
+
+        if (sent === "no") {
+            if (stage === "fresh") {
+                if (dayDiff(creativeDate, today) >= 3) {
+                    message = "Hi!\nI'm following up to see if you've sent the creatives to the client and if any additional revisions are needed.";
+                } else waitMessage = "Please wait till the 3 days to creative date";
+            } else if (stage === "3days") {
+                if (!lastDate) waitMessage = "Please select the last followed up date.";
+                else if (dayDiff(lastDate, today) >= 7) {
+                    message = `Hi!\n\nI'm following up to see if you've sent the creatives I provided ${creativeLabel} to the client and if any additional revisions are needed.`;
+                } else waitMessage = "Please wait till the 1 week to last follow up date";
+            } else if (stage === "1week") {
+                if (!lastDate) waitMessage = "Please select the last followed up date.";
+                else if (dayDiff(lastDate, today) >= 14) {
+                    message = `Hi!\nSince I haven't heard back from you about any revisions or approval based on the creatives I sent over ${creativeLabel}, I'm sending the downloadable creative files and marking this line item as complete.\n\n\nPlease let me know if you have any further questions or concerns!`;
+                } else waitMessage = "Please wait till the 2 weeks to last follow up date";
+            } else {
+                waitMessage = "The 2-week follow-up stage has already been selected. No further unsent-client reminder is configured.";
+            }
+        } else {
+            if (!lastDate) {
+                waitMessage = "Please select the last followed up date.";
+            } else if (stage === "fresh" || stage === "3days") {
+                if (dayDiff(lastDate, today) >= 3) {
+                    message = "Hi!\nI’m following up to see if there are any updates and if any additional revisions are needed.";
+                } else waitMessage = "Please wait till the 3 days to last follow up date";
+            } else if (stage === "1week") {
+                if (today >= addWorkingDays(lastDate, 5)) {
+                    message = `Hi!\nI’m following up to see if any additional revisions are needed on the creatives provided ${creativeLabel}.`;
+                } else waitMessage = "Please wait till the 1 week to last follow up date";
+            } else if (stage === "2weeks") {
+                if (today >= addWorkingDays(lastDate, 10)) {
+                    message = `Hi!\n\nSince I haven't heard back from you about any revisions or approval based on the creatives I sent over ${creativeLabel}, I'm sending the downloadable creative files and marking this line item as complete.\n\n\nPlease let me know if you have any further questions or concerns!`;
+                } else waitMessage = "Please wait till the 2 weeks to last follow up date";
+            }
+        }
+
+        output.value = message || waitMessage;
+        status.textContent = waitMessage || "Follow-up message generated.";
+    }
+
+    function copyFollowup() {
+        const value = document.getElementById("followupOutput").value;
+        if (!value) return;
+        navigator.clipboard.writeText(value).then(() => {
+            document.getElementById("followupStatus").textContent = "✓ Follow-up copied successfully!";
+        });
+    }
+
+    function clearFollowup() {
+        ["creativeDate", "lastFollowupDate"].forEach(id => document.getElementById(id).value = "");
+        document.getElementById("followupStage").value = "fresh";
+        document.getElementById("sentToClient").value = "no";
+        document.getElementById("followupOutput").value = "";
+        document.getElementById("followupStatus").textContent = "";
+    }
+
     function clearAll() {
 
         document.getElementById("inputText").value = "";
-        document.getElementById("creativeDate").value = "";
-        document.getElementById("sentToClient").value = "no";
         document.getElementById("outputText").value = "";
 
         document.getElementById("status").style.display = "none";
